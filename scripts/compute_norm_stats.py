@@ -29,7 +29,7 @@ def create_torch_dataloader(
     num_workers: int,
     max_frames: int | None = None,
 ) -> tuple[_data_loader.Dataset, int]:
-    if data_config.repo_id is None:
+    if data_config.repo_id is None and not getattr(data_config, "data_dirs", None):
         raise ValueError("Data config must have a repo_id")
     dataset = _data_loader.create_torch_dataset(data_config, action_horizon, model_config)
     dataset = _data_loader.TransformedDataset(
@@ -108,7 +108,7 @@ def main(config_name: str, max_frames: int | None = None):
 
     norm_stats = {key: stats.get_statistics() for key, stats in stats.items()}
 
-    output_path = config.assets_dirs / data_config.repo_id
+    output_path = config.assets_dirs / data_config.repo_id if data_config.asset_id is not None else config.assets_dirs
     print(f"Writing stats to: {output_path}")
     normalize.save(output_path, norm_stats)
 

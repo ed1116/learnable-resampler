@@ -1,3 +1,5 @@
+from collections.abc import Sequence # [COPILOT] 260415 Added import for Sequence
+import dataclasses # [COPILOT] 260415 Added import for dataclasses
 import logging
 import os
 import pathlib
@@ -11,6 +13,8 @@ import openpi.shared.download as download
 from openpi.training import checkpoints as _checkpoints
 from openpi.training import config as _config
 import openpi.transforms as transforms
+import openpi.shared.normalize as _normalize
+
 
 
 def create_trained_policy(
@@ -61,9 +65,11 @@ def create_trained_policy(
     if norm_stats is None:
         # We are loading the norm stats from the checkpoint instead of the config assets dir to make sure
         # that the policy is using the same normalization stats as the original training process.
-        if data_config.asset_id is None:
-            raise ValueError("Asset id is required to load norm stats.")
-        norm_stats = _checkpoints.load_norm_stats(checkpoint_dir / "assets", data_config.asset_id)
+        if data_config.asset_id is None: # [COPILOT] 260415 Added condition to check if asset_id is None before loading norm stats. Robocasa.
+            norm_stats = _normalize.load(checkpoint_dir / "assets")
+            logging.info(f"Loaded norm stats from {str(checkpoint_dir / 'assets')}")
+        else:
+            norm_stats = _checkpoints.load_norm_stats(checkpoint_dir / "assets", data_config.asset_id)
 
     # Determine the device to use for PyTorch models
     if is_pytorch and pytorch_device is None:

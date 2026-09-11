@@ -168,5 +168,15 @@ cython_debug/
 .idea/
 .vscode/
 
+# Exclude libero assets directory
 !third_party/LIBERO-PRO/libero/libero/assets/
 !third_party/LIBERO-PRO/libero/libero/assets/**
+
+# Local robocasa checkouts.
+examples/robocasa/
+
+# Generated artifacts and local third-party checkouts (not source).
+/checkpoints
+outputs/
+third_party/robocasa/
+third_party/robosuite/
