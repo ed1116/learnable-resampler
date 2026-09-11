@@ -15,7 +15,6 @@ import openpi.models.model as _model
 import openpi.training.config as _config
 from openpi.training.droid_rlds_dataset import DroidRldsDataset
 import openpi.transforms as _transforms
-# import openpi.groot_utils.groot_openpi_dataset as _groot_openpi_dataset
 
 T_co = TypeVar("T_co", covariant=True)
 
@@ -138,7 +137,12 @@ def create_torch_dataset(
         return FakeDataset(model_config, num_samples=1024)
 
     # 1) groot datasets # [COPILOT] 260415, check for GROOT datasets
+    # `data_dirs` is not a DataConfig field, so this branch is inert for the
+    # standard LeRobot/LIBERO path. Import lazily so groot_utils is never a
+    # dependency of that path.
     if getattr(data_config, "data_dirs", None):
+        import openpi.groot_utils.groot_openpi_dataset as _groot_openpi_dataset
+
         data_dirs = data_config.data_dirs
         if len(data_dirs) == 1:
             return _groot_openpi_dataset.GrootOpenpiSingleDataset(
@@ -156,7 +160,8 @@ def create_torch_dataset(
             raise ValueError
 
     # Standard (openpi) LeRobot dataset loading
-    import lerobot.common.datasets.lerobot_dataset as lerobot_dataset
+    if repo_id is None:
+        raise ValueError("Repo ID is not set. Cannot create dataset.")
     dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
     dataset = lerobot_dataset.LeRobotDataset(
         data_config.repo_id,
