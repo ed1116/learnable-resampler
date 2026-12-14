@@ -1,107 +1,57 @@
-# Run Spatial-Forcing on Real World Robots
-> This example demonstrates how to run on the **real-world** environments.<br/>
-> We choose **Pi_0 (torch version)** as base model for this deployment.
+# Learned Resampling for Spatial Alignment in Vision-Language-Action Models
 
-⭐ Please select this dir here `Spatial-Forcing/openpi-SF/` as **root dir** for the following steps.
-```bash
-cd ./openpi-SF  # If your terminal dir is still at Spatial-Forcing/
-```
-As the [original openpi repo](https://github.com/Physical-Intelligence/openpi/) has provided very detailed instructions, here we only provide key steps for your quick deployment.
+**Edward (Minseok) Choi · B.S. thesis · Seoul National University · 2026**
 
+This repository implements a learned resampler for transferring 3D spatial features into the π₀.₅ robot policy during fine-tuning. The resampler replaces fixed bilinear downsampling in a Spatial Forcing-style alignment pipeline. In the thesis evaluation, average LIBERO success rose from **91.0% to 94.8%** over the base policy.
 
-## 1. Environment Setup
-We use [uv](https://docs.astral.sh/uv/) to manage Python dependencies. See the [uv installation instructions](https://docs.astral.sh/uv/getting-started/installation/) to set it up. Once uv is installed, run the following to set up the environment:
+## Method
+
+A frozen VGGT model produces a 37 × 37 grid of 3D features for each of two camera views. Each view has a two-layer Perceiver-style resampler with 256 learned queries and 2D positional encodings. The resampled features align with projected intermediate π₀.₅ visual tokens through an index-wise cosine loss. Training combines the action loss with 0.5 × the alignment loss. At inference, the policy runs with its usual inputs and action head.
+
+![Training diagram showing frozen 3D features passing through a learned resampler and aligning with projected intermediate VLA tokens.](docs/figures/training-pipeline.webp)
+
+*The π₀.₅-Resampler training pipeline (thesis Fig. 3.3).*
+
+## LIBERO results
+
+Each variant was evaluated on 10 tasks per suite with 10 rollouts per task in simulation. The variants share the π₀.₅ backbone and use rank-8 LoRA, 20,000 training steps, and a global batch size of 32.
+
+| Variant | Spatial | Object | Goal | Long | Average |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| π₀.₅-Base | 91.0% | 97.0% | 92.0% | 84.0% | 91.0% |
+| π₀.₅-SF | 90.0% | 97.0% | 92.0% | 81.0% | 90.0% |
+| **π₀.₅-Resampler** | **100.0%** | **99.0%** | **93.0%** | **87.0%** | **94.8%** |
+
+On four RTX 8000 GPUs, the Resampler took **17.3 s per training step** and used **35.1 GB of VRAM per GPU**, compared with 21.1 s and 40.3 GB for SF. This corresponds to 22.0% higher training throughput and 12.9% lower VRAM usage relative to SF.
+
+![Matched LIBERO-Spatial rollouts showing the resampler lifting a bowl from a drawer and the base policy failing to grasp it.](docs/figures/libero-spatial-comparison.webp)
+
+*In a matched LIBERO-Spatial episode, the Resampler lifts the bowl while the Base policy’s gripper is obstructed by the drawer edge (thesis Fig. 4.2).*
+
+## Code and experiment entry points
+
+The [Perceiver resampler implementation](src/openpi/models_pytorch/pi0_perceiver_pytorch.py) contains the learned queries, per-view compression, and alignment loss. The experiment settings are in the [training configuration](src/openpi/training/config.py).
+
+| Variant | Configuration | Training script |
+| --- | --- | --- |
+| Base | `pi05_libero_lora` | [`train_pytorch.py`](scripts/train_pytorch.py) |
+| SF | `pi05_align_libero_lora` | [`train_align_pytorch.py`](scripts/train_align_pytorch.py) |
+| Resampler | `pi05_perceiver_libero_lora` | [`train_perceiver_pytorch.py`](scripts/train_perceiver_pytorch.py) |
+
+Use Python 3.11, `uv`, a CUDA environment, and the LIBERO dataset configured in the repository. The Resampler and SF variants expect a converted π₀.₅ base checkpoint at `checkpoints/pi05_base_full_torch/model.safetensors` and VGGT weights at `checkpoints/vggt/model.pt`. See the [π₀.₅ checkpoint converter](examples/convert_jax_model_to_pytorch.py) and [VGGT weights](https://huggingface.co/facebook/VGGT-1B/blob/main/model.pt).
+
+From the repository root, set up the environment and train the Resampler with the thesis’s four-GPU layout.
 
 ```bash
 GIT_LFS_SKIP_SMUDGE=1 uv sync
-GIT_LFS_SKIP_SMUDGE=1 uv pip install -e .
-cp -r ./src/openpi/models_pytorch/transformers_replace/* .venv/lib/python3.11/site-packages/transformers/
-source .venv/bin/activate
+cp -r src/openpi/models_pytorch/transformers_replace/* .venv/lib/python3.11/site-packages/transformers/
+uv run scripts/compute_norm_stats.py --config-name pi05_perceiver_libero_lora
+uv run torchrun --standalone --nnodes=1 --nproc_per_node=4 \
+  scripts/train_perceiver_pytorch.py pi05_perceiver_libero_lora --exp_name thesis_resampler
 ```
 
-NOTE: `GIT_LFS_SKIP_SMUDGE=1` is needed to pull LeRobot as a dependency.
+Evaluate the resulting checkpoint with the [policy server](scripts/serve_policy.py) and [LIBERO client](examples/libero/main.py). The four client suite names are `libero_spatial`, `libero_object`, `libero_goal`, and `libero_10`. Environment setup is described in the [LIBERO benchmark guide](examples/libero/README.md).
 
+## Acknowledgments
 
-## 2. Data Preparation
-First, you need to collect the task-specific raw data with your own robot, and save it in the `.hdf5` format.
-
-Then, convert the data to LeRobot dataset format.
-```bash
-uv run examples/aloha_real/convert_aloha_data_to_lerobot.py --raw-dir /path/to/raw/data --repo-id <org>/<dataset-name>
-# By default, The converted data is stored in ~/.cache/huggingface/lerobot/<org>/<dataset-name>/
-```
-
-
-## 3. Training
-First, define your task-specific config in [config.py](src/openpi/training/config.py). And we provide an example of our real-world task [here](src/openpi/training/config.py#L772-L809).
-
-Then, convert a JAX model checkpoint to PyTorch format:
-```bash
-uv run examples/convert_jax_model_to_pytorch.py \
-    --checkpoint_dir gs://openpi-assets/checkpoints/pi0_base \
-    --config_name <config_name> \
-    --output_path ./checkpoints/pi0_base_full_torch
-# This command will automatically download pi0_base checkpoint to ~/.cache/openpi/openpi-assets/checkpoints/pi0_base/
-# Otherwise you can download it manually and modify the --checkpoint_dir
-```
-
-Then, download the [VGGT](https://huggingface.co/facebook/VGGT-1B/blob/main/model.pt) foundation models and place it in the `./checkpoints/vggt/` folder. 
-
-The directory structure is as below:
-```
-openpi-SF
-    ├── checkpoints
-    ·   ├── pi0_base_full_torch
-        │   ├── config.json
-        │   ├── model.safetensors
-        │   └── ...
-        ├── vggt
-        ·   └── model.pt
-```
-
-Next, you need to compute the normalization statistics for the training data.
-```bash
-uv run scripts/compute_norm_stats.py --config-name <config_name>
-```
-
-Finally, launch training using one of these modes:
-```bash
-# Single GPU training:
-uv run scripts/train_align_pytorch.py <config_name> --exp_name <run_name> --save_interval <interval>
-# Example:
-uv run scripts/train_align_pytorch.py debug --exp_name pytorch_test
-uv run scripts/train_align_pytorch.py debug --exp_name pytorch_test --resume  # Resume from latest checkpoint
-uv run scripts/train_align_pytorch.py debug --exp_name pytorch_test --overwrite  # Overwrite existing checkpoints
-
-# Multi-GPU training (single node):
-uv run torchrun --standalone --nnodes=1 --nproc_per_node=<num_gpus> scripts/train_align_pytorch.py <config_name> --exp_name <run_name>
-# Example:
-uv run torchrun --standalone --nnodes=1 --nproc_per_node=2 scripts/train_align_pytorch.py pi0_aloha_sim --exp_name pytorch_ddp_test
-
-# Multi-Node Training:
-uv run torchrun \
-    --nnodes=<num_nodes> \
-    --nproc_per_node=<gpus_per_node> \
-    --node_rank=<rank_of_node> \
-    --master_addr=<master_ip> \
-    --master_port=<port> \
-    scripts/train_align_pytorch.py <config_name> --exp_name=<run_name> --save_interval <interval>
-```
-
-
-## 4. Inference
-Real-world inference is executed in the server-client form.
-
-First, launch a model server (we use the checkpoint for iteration 20,000 for this example, modify as needed):
-```bash
-uv run scripts/serve_policy.py policy:checkpoint --policy.config=<config_name> --policy.dir=checkpoints/<config_name>/<run_name>/20000
-```
-
-This will spin up a server that listens on port 8000 and waits for observations to be sent to it.
-
-Then, We can then run an client robot script that queries the server.
-
-You need to write your client script according to your robot. A simple [client exmaple](examples/simple_client/main.py) is as below:
-```bash
-uv run examples/simple_client/main.py --env ALOHA
-```
+The implementation builds on [OpenPI](https://github.com/Physical-Intelligence/openpi) and [Spatial Forcing](https://arxiv.org/abs/2510.12276). It uses [VGGT](https://github.com/facebookresearch/vggt) for spatial features and adapts the Perceiver Resampler from [Flamingo](https://arxiv.org/abs/2204.14198). Experiments use the [LIBERO benchmark](https://github.com/Lifelong-Robot-Learning/LIBERO).
