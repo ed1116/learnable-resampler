@@ -2,7 +2,7 @@
 
 **Edward (Minseok) Choi · B.S. thesis · Seoul National University · 2026**
 
-[**paper** (PDF)](https://ed1116.github.io/assets/learned-resampling.pdf) · [Project overview](https://ed1116.github.io/#research)
+[**Paper** (PDF)](https://ed1116.github.io/assets/learned-resampling.pdf)
 
 This repository implements a learned alternative to fixed bilinear downsampling in Spatial Forcing. During π₀.₅ fine-tuning, a Perceiver-style resampler learns which 3D features to combine for each visual token. Across four LIBERO suites in simulation, the policy achieved **94.8%** average success, compared with **91.0%** for the base policy and **90.0%** for fixed alignment.
 
