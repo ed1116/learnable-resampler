@@ -2,7 +2,7 @@
 
 **Edward (Minseok) Choi · B.S. thesis · Seoul National University · 2026**
 
-This repository implements a learned resampler for transferring 3D spatial features into the π₀.₅ robot policy during fine-tuning. The resampler replaces fixed bilinear downsampling in a Spatial Forcing-style alignment pipeline. In the thesis evaluation, average LIBERO success rose from **91.0% to 94.8%** over the base policy.
+I adapted a Perceiver-style resampler and integrated it into π₀.₅ fine-tuning to replace fixed bilinear downsampling of 3D spatial features in the Spatial Forcing alignment pipeline. Across four LIBERO suites in simulation, average success rose from **91.0%** for the base policy to **94.8%** with the learned resampler.
 
 ## Method
 
