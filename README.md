@@ -2,7 +2,9 @@
 
 **Edward (Minseok) Choi · B.S. thesis · Seoul National University · 2026**
 
-I adapted a Perceiver-style resampler and integrated it into π₀.₅ fine-tuning to replace fixed bilinear downsampling of 3D spatial features in the Spatial Forcing alignment pipeline. Across four LIBERO suites in simulation, average success rose from **91.0%** for the base policy to **94.8%** with the learned resampler.
+[**paper** (PDF)](https://ed1116.github.io/assets/learned-resampling.pdf) · [Project overview](https://ed1116.github.io/#research)
+
+This repository implements a learned alternative to fixed bilinear downsampling in Spatial Forcing. During π₀.₅ fine-tuning, a Perceiver-style resampler learns which 3D features to combine for each visual token. Across four LIBERO suites in simulation, the policy achieved **94.8%** average success, compared with **91.0%** for the base policy and **90.0%** for fixed alignment.
 
 ## Method
 
